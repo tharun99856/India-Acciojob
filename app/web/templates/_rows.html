@@ -1,0 +1,15 @@
+{% for c in rows %}
+<tr class="row" onclick="location.href='/console/chat/{{ c.id }}'">
+  <td><a href="/console/chat/{{ c.id }}" class="mono">{{ c.awb }}</a><div class="small muted">{{ c.brand }}</div></td>
+  <td>{% if c.attempt_no >= 2 %}<span class="pill warn">2nd attempt</span>{% else %}<span class="pill">1st</span>{% endif %}</td>
+  <td>₹{{ '%d' % c.cod_amount }}</td>
+  <td class="small">{{ c.reason_code|replace('_',' ')|lower }}</td>
+  <td><span class="pill">{{ c.lang }}</span></td>
+  <td>{% set st = c.state %}<span class="pill {{ 'ok' if st=='done' else 'bad' if st in ('desk',) else 'warn' if st in ('writing','confirm') else '' }}">{{ STATE_LABEL.get(st, st) }}</span>
+      {% if c.takeover %}<span class="pill brand">Desk has it</span>{% endif %}</td>
+  <td class="small">{% if c.needs_desk %}<span class="pill bad">{{ NEEDS_LABEL.get(c.needs_desk, c.needs_desk) }}</span>{% elif c.outcome %}{{ c.outcome|replace('_',' ') }}{% endif %}</td>
+  <td class="small muted">{{ fmt_age(c.created_at) }}</td>
+</tr>
+{% else %}
+<tr><td colspan="8" class="muted">{% if needs %}Nothing needs a person right now.{% else %}No chats match these filters.{% endif %}</td></tr>
+{% endfor %}

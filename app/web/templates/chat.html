@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Delivery chat · {{ conv.brand }}{% endblock %}
+{% block body %}
+<div class="phone">
+  <h2>{{ conv.brand }} delivery <span class="muted small mono">AWB {{ conv.awb }}</span></h2>
+  <div id="chat" class="chat" aria-live="polite"></div>
+  <form id="f" class="composer"><input id="t" autocomplete="off" placeholder="Type a message" aria-label="Message"><button class="btn">Send</button></form>
+  <p class="small muted">This is the customer's view. Open the <a href="/console" target="_blank">desk console</a> in another tab to watch the timeline.</p>
+</div>
+<script>
+const token={{ conv.token|tojson }};let last=0;const box=document.getElementById('chat');
+function add(m){const d=document.createElement('div');d.className='msg '+(m.direction==='in'?'in':'out')+(m.sender==='desk'?' desk':'');
+ if(m.sender==='desk'){const w=document.createElement('div');w.className='who';w.textContent='Delivery team';d.appendChild(w)}
+ d.appendChild(document.createTextNode(m.text));box.appendChild(d);box.scrollTop=box.scrollHeight}
+async function poll(){try{const r=await fetch(`/chat/${token}/messages?after=${last}`);const j=await r.json();for(const m of j.messages){add(m);last=m.id}}catch(e){}}
+document.getElementById('f').addEventListener('submit',async e=>{e.preventDefault();const t=document.getElementById('t');const v=t.value.trim();if(!v)return;t.value='';
+ await fetch(`/chat/${token}/send`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:v})});poll()});
+poll();setInterval(poll,2500);
+</script>
+{% endblock %}

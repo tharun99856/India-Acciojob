@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% set nav = 'needs' if needs else 'all' %}
+{% block title %}{{ title }} · {{ product }}{% endblock %}
+{% block body %}
+<h1>{{ title }} <span class="muted small" id="count">{{ rows|length }} shown</span></h1>
+<p class="muted small">{% if needs %}Shipments that need a person: no reply after the reminder, failed or unconfirmed writes, two bad pincodes, two unclear replies, changes after booking and "already paid". {% endif %}Sorted by second attempt, then COD value, then age. Refreshes every 10 seconds.</p>
+<form class="filters" method="get">
+  <div><label>Status</label><select name="status"><option value="">Any</option>{% for s in options.status %}<option value="{{ s }}" {{ 'selected' if f.status==s }}>{{ STATE_LABEL[s] }}</option>{% endfor %}</select></div>
+  <div><label>Reason</label><select name="reason"><option value="">Any</option>{% for s in options.reason %}<option {{ 'selected' if f.reason==s }}>{{ s }}</option>{% endfor %}</select></div>
+  <div><label>Language</label><select name="lang"><option value="">Any</option>{% for s in options.lang %}<option {{ 'selected' if f.lang==s }}>{{ s }}</option>{% endfor %}</select></div>
+  <div><label>Brand</label><select name="brand"><option value="">Any</option>{% for s in options.brand %}<option {{ 'selected' if f.brand==s }}>{{ s }}</option>{% endfor %}</select></div>
+  <div><label>Attempt</label><select name="attempt"><option value="">Any</option><option value="1" {{ 'selected' if f.attempt=='1' }}>First</option><option value="2" {{ 'selected' if f.attempt=='2' }}>Second or later</option></select></div>
+  <div><label>AWB or NDR</label><input name="q" value="{{ f.q }}"></div>
+  <div><button class="btn">Filter</button></div>
+</form>
+<table><thead><tr><th>AWB</th><th>Attempt</th><th>COD</th><th>Reason</th><th>Lang</th><th>Status</th><th>Needs / outcome</th><th>Age</th></tr></thead>
+<tbody id="rows">{% include "_rows.html" %}</tbody></table>
+<script>
+setInterval(async()=>{const u=new URL(location.href);u.searchParams.set('partial','1');try{const r=await fetch(u);if(r.ok){const h=await r.text();document.getElementById('rows').innerHTML=h;document.getElementById('count').textContent=document.querySelectorAll('#rows tr.row').length+' shown'}}catch(e){}},10000);
+</script>
+{% endblock %}

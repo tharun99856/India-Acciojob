@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+*.db
+*.db-wal
+*.db-shm
+_pack/
+data/
+*.zip
+ndr_events.jsonl
+sample_conversations.jsonl
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/

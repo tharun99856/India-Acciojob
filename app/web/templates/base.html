@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}{{ product }}{% endblock %}</title><link rel="stylesheet" href="/static/app.css"></head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="logo" href="/">{{ product }}</a>
+  {% if user %}
+  <a href="/console" class="{{ 'on' if nav=='needs' }}">Needs you</a>
+  <a href="/console/chats" class="{{ 'on' if nav=='all' }}">All chats</a>
+  <a href="/console/metrics" class="{{ 'on' if nav=='metrics' }}">Metrics</a>
+  <span class="sp"></span><span class="small">{{ user }}</span>
+  <form method="post" action="/console/logout"><button class="linkbtn">Log out</button></form>
+  {% else %}<span class="sp"></span><a href="/console">Desk console</a>{% endif %}
+</div></header>
+<main class="wrap">{% block body %}{% endblock %}</main>
+</body></html>

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="card" style="max-width:380px;margin:40px auto">
+  <h1>Desk console</h1>
+  {% if error %}<div class="flash warn">{{ error }}</div>{% endif %}
+  <form method="post" action="/console/login" class="grid">
+    <div><label for="u">Username</label><input id="u" name="username" autocomplete="username" required></div>
+    <div><label for="p">Password</label><input id="p" name="password" type="password" autocomplete="current-password" required></div>
+    <button class="btn">Log in</button>
+  </form>
+</div>
+{% endblock %}

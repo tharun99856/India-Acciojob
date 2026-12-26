@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="grid g2">
+<section>
+  <h1>Rescue a failed delivery, by chat</h1>
+  <p>{{ product }} messages a cash-on-delivery customer after a failed attempt, asks what they want, repeats the exact change back, and saves it to the Dellivery TMS only after a clear yes.</p>
+  <p class="muted small">Pick a failure reason. This creates a fresh NDR in the TMS sandbox and opens the customer's chat. Write as a customer would, in English, Hinglish, Hindi or Tamil. Every change is confirmed before it is saved.</p>
+  {% if error %}<div class="flash warn">{{ error }}</div>{% endif %}
+  <form method="post" action="/demo" class="card">
+    <div class="grid g2" style="margin-bottom:12px">
+      <div><label for="lang">Customer's preferred language</label>
+        <select id="lang" name="language"><option value="">Not set (chosen from city)</option><option value="en">English</option><option value="hi">Hindi</option><option value="ta">Tamil</option></select></div>
+      <div><label for="nm">Customer name</label><input id="nm" name="customer_name" value="Asha Verma" maxlength="60"></div>
+    </div>
+    <div class="reasons">
+      {% for code, label in reasons %}<button name="reason_code" value="{{ code }}"><b>{{ label }}</b><span class="mono muted">{{ code }}</span></button>{% endfor %}
+    </div>
+  </form>
+</section>
+<section class="card">
+  <h2>How it behaves</h2>
+  <ol class="small">
+    <li><b>Ask first, write once.</b> Nothing is saved without a clear yes. STOP is the only exception and acts at once.</li>
+    <li><b>Code decides.</b> Rules read the messages and every reply is a fixed template.</li>
+    <li><b>No address or phone number goes to a language model.</b></li>
+    <li><b>Never says "booked" early.</b> The customer hears it only after the TMS accepts the write.</li>
+    <li><b>When unsure, it hands over to the desk.</b> A missed rescue costs less than a wrong booking.</li>
+  </ol>
+  <p class="small muted">Try: "kal shaam bhej do", "yes, but evening", "I never ordered this", "20% discount do", "STOP", or an address with a 5-digit pincode.</p>
+  <p class="small"><a href="/console">Open the desk console</a> to see every chat, its timeline and the TMS writes.</p>
+</section>
+</div>
+{% endblock %}

@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% set nav = 'all' %}
+{% block title %}{{ conv.awb }} · {{ product }}{% endblock %}
+{% block body %}
+{% if flash == 'promise' %}<div class="flash warn">Your reply mentions a refund, discount or free delivery. Brands do not allow these promises. Edit it, or tick "I am sure" to send it anyway.</div>
+{% elif flash == 'optedout' %}<div class="flash warn">This customer replied STOP. Nobody may message them again.</div>
+{% elif flash %}<div class="flash">{{ flash }}</div>{% endif %}
+<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
+  <h1 style="margin:0" class="mono">{{ conv.awb }}</h1>
+  <span class="pill" id="st">{{ STATE_LABEL.get(conv.state, conv.state) }}</span>
+  {% if conv.needs_desk %}<span class="pill bad">{{ NEEDS_LABEL.get(conv.needs_desk, conv.needs_desk) }}</span>{% endif %}
+  {% if conv.takeover %}<span class="pill brand">Desk has taken over. Agent is silent.</span>{% endif %}
+  <span style="flex:1"></span>
+  {% if conv.state != 'opted_out' %}
+    {% if conv.takeover %}<form method="post" action="/console/chat/{{ conv.id }}/handback"><button class="btn secondary">Hand back to agent</button></form>
+    {% else %}<form method="post" action="/console/chat/{{ conv.id }}/takeover"><button class="btn">Take over</button></form>{% endif %}
+  {% endif %}
+  {% if conv.needs_desk %}<form method="post" action="/console/chat/{{ conv.id }}/resolve"><button class="btn secondary">Mark handled</button></form>{% endif %}
+</div>
+<div class="grid" style="grid-template-columns:1.25fr 1fr">
+<section>
+  <div id="chat" class="chat console-chat"></div>
+  {% if conv.state != 'opted_out' %}
+  <form method="post" action="/console/chat/{{ conv.id }}/reply" class="composer" id="replyform">
+    <input name="text" id="replytext" placeholder="Reply as the delivery team (takes over the chat)" autocomplete="off">
+    <input type="hidden" name="confirm_promise" id="cp" value="{{ 'yes' if flash=='promise' else '' }}">
+    <button class="btn">Send</button>
+  </form>
+  <p class="small" id="promisewarn" style="display:none;color:var(--warn)">This mentions a refund, discount or free delivery. Nobody may promise these. <label style="display:inline"><input type="checkbox" id="sure" style="width:auto"> I am sure</label></p>
+  {% endif %}
+  <details class="card" style="margin-top:14px" {{ 'open' if conv.takeover }}>
+    <summary>Book for the customer (same checks and outbox as the agent)</summary>
+    <div class="grid g2" style="margin-top:10px">
+      <form method="post" action="/console/chat/{{ conv.id }}/book" class="grid"><input type="hidden" name="action" value="reattempt">
+        <b>New delivery slot</b>
+        <select name="date">{% for d in days %}<option value="{{ d.isoformat() }}">{{ d.strftime('%a %d %b') }}</option>{% endfor %}</select>
+        <select name="slot">{% for s in slots %}<option>{{ s }}</option>{% endfor %}</select>
+        <button class="btn small">Save re-attempt</button></form>
+      <form method="post" action="/console/chat/{{ conv.id }}/book" class="grid"><input type="hidden" name="action" value="address">
+        <b>Corrected address</b>
+        <input name="line1" placeholder="House number and street" value="{{ conv.line1 or '' }}">
+        <input name="landmark" placeholder="Landmark">
+        <input name="city" placeholder="City" value="{{ conv.city or '' }}">
+        <input name="pincode" placeholder="6-digit pincode" value="{{ conv.pincode or '' }}">
+        <button class="btn small">Save address</button></form>
+      <form method="post" action="/console/chat/{{ conv.id }}/book"><input type="hidden" name="action" value="payment-mode"><button class="btn small secondary">Switch to prepaid</button></form>
+      <form method="post" action="/console/chat/{{ conv.id }}/book" class="grid"><input type="hidden" name="action" value="rto"><input name="reason" placeholder="RTO reason"><button class="btn small danger">Confirm RTO</button></form>
+    </div>
+  </details>
+</section>
+<section class="grid" style="align-content:start">
+  <div class="card"><h3>Shipment</h3>
+    <dl class="facts grid g2" style="gap:0 16px">
+      <div><dt>Brand</dt><dd>{{ conv.brand }}</dd></div><div><dt>NDR</dt><dd class="mono">{{ conv.ndr_id }}</dd></div>
+      <div><dt>Reason</dt><dd>{{ conv.reason_code }}</dd></div><div><dt>Courier remark</dt><dd>{{ conv.remark or '' }}</dd></div>
+      <div><dt>Attempt</dt><dd>{{ conv.attempt_no }}</dd></div><div><dt>Payment</dt><dd>{{ conv.payment_mode }} ₹{{ '%d' % conv.cod_amount }}</dd></div>
+      <div><dt>City</dt><dd>{{ conv.city or '' }} {{ conv.pincode or '' }}</dd></div><div><dt>Language</dt><dd>{{ conv.lang }} (preferred {{ conv.preferred_lang or 'not set' }})</dd></div>
+      <div><dt>Outcome</dt><dd>{{ conv.outcome or '—' }}</dd></div><div><dt>Chat link</dt><dd><a href="/chat/{{ conv.token }}" target="_blank">customer view</a></dd></div>
+    </dl>
+  </div>
+  <div class="card"><h3>TMS writes</h3>
+    {% for w in writes %}<div class="small" style="padding:6px 0;border-bottom:1px dashed var(--line)">
+      <b>{{ w.action }}</b> <span class="pill {{ 'ok' if w.status=='done' else 'bad' if w.status=='failed' else 'warn' }}">{{ w.status }}</span>
+      <span class="muted">by {{ w.actor }} · {{ w.tries }} send(s) · key …{{ w.idem_key[-8:] }} · HTTP {{ w.last_http or '—' }}</span>
+      <div class="mono muted">{{ w.body }}</div></div>
+    {% else %}<p class="muted small">No writes yet.</p>{% endfor %}
+  </div>
+  <div class="card"><h3>Timeline <span class="muted small">(ours, masked)</span></h3>
+    <ul class="tl">{% for e in events %}<li><span class="muted">{{ fmt_time(e.created_at) }}</span> <span class="k">{{ e.kind|replace('_',' ') }}</span> <span class="mono muted">{{ e.detail or '' }}</span></li>{% endfor %}</ul>
+  </div>
+  <div class="card"><h3>TMS timeline</h3><button class="btn small secondary" id="loadtms">Load from TMS</button><pre id="tms" class="mono small" style="white-space:pre-wrap;max-height:300px;overflow:auto"></pre></div>
+</section>
+</div>
+<script>
+const cid={{ conv.id|tojson }};let last=0;const box=document.getElementById('chat');
+function add(m){const d=document.createElement('div');d.className='msg '+m.direction+(m.sender==='desk'?' desk':'');const w=document.createElement('div');w.className='who';
+ w.textContent=(m.direction==='in'?'Customer':(m.sender==='desk'?'Desk':'Agent'))+' · '+m.at;d.appendChild(w);d.appendChild(document.createTextNode(m.text));box.appendChild(d);box.scrollTop=box.scrollHeight}
+async function poll(){try{const r=await fetch(`/console/api/chat/${cid}/messages?after=${last}`);const j=await r.json();for(const m of j.messages){add(m);last=m.id}document.getElementById('st').textContent=j.state}catch(e){}}
+poll();setInterval(poll,3000);
+const words={{ ['refund','discount','free delivery','free shipping','cashback','% off','coupon','compensation','money back','छूट','रिफंड','தள்ளுபடி','ரீஃபண்ட்','chhoot']|tojson }};
+const rt=document.getElementById('replytext');if(rt){const warn=document.getElementById('promisewarn');
+ rt.addEventListener('input',()=>{const v=rt.value.toLowerCase();warn.style.display=words.some(w=>v.includes(w))?'block':'none'});
+ document.getElementById('sure').addEventListener('change',e=>{document.getElementById('cp').value=e.target.checked?'yes':''});}
+document.getElementById('loadtms').addEventListener('click',async()=>{const p=document.getElementById('tms');p.textContent='Loading…';
+ try{const r=await fetch(`/console/api/chat/${cid}/tms`);const j=await r.json();p.textContent=JSON.stringify(j.shipment||j,null,2)}catch(e){p.textContent='Could not load.'}});
+</script>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% set nav = 'metrics' %}
+{% block title %}Metrics · {{ product }}{% endblock %}
+{% block body %}
+<h1>Metrics</h1>
+<div class="grid g4">
+  <div class="card kpi"><div class="n">{{ m.contacted }}</div><div class="l">Contacted</div></div>
+  <div class="card kpi"><div class="n">{{ m.replied }}</div><div class="l">Replied · {{ '%.0f' % m.reply_rate }}%</div></div>
+  <div class="card kpi"><div class="n">{{ m.resolved }}</div><div class="l">Resolved (outcome saved in TMS) · {{ '%.0f' % m.resolved_rate }}%</div></div>
+  <div class="card kpi"><div class="n">{{ m.fixed }}</div><div class="l">Fixed, awaiting delivery · {{ '%.0f' % m.fixed_rate }}%</div></div>
+  <div class="card kpi"><div class="n">{{ '—' if m.rescued is none else m.rescued }}</div><div class="l">Rescued % (delivered after a fix ÷ contacted). Shown once the TMS reports deliveries; never counted from fixes.</div></div>
+  <div class="card kpi"><div class="n">{{ '—' if m.median_resolve_min is none else ('%.0f min' % m.median_resolve_min) }}</div><div class="l">Median time to resolve (first message to saved outcome). Target under 2 h.</div></div>
+  <div class="card kpi"><div class="n">{{ '—' if m.median_reach_min is none else ('%.0f min' % m.median_reach_min) }}</div><div class="l">Median time to reach (failed attempt to first message)</div></div>
+  <div class="card kpi"><div class="n">{{ '—' if m.cost_per_fixed is none else ('₹%.2f' % m.cost_per_fixed) }}</div><div class="l">Cost per fixed shipment (estimate, target ₹10 or less)</div></div>
+</div>
+<div class="grid g2" style="margin-top:16px">
+  <div class="card"><h2>Outcomes</h2><table>{% for k, n in m.by_outcome %}<tr><td>{{ k|replace('_',' ') }}</td><td>{{ n }}</td></tr>{% endfor %}</table>
+    <p class="small muted">RTO confirmed: {{ m.rto }} · Opt-outs: {{ m.opt_outs }} · Desk hand-off share: {{ '%.0f' % m.desk_share }}% · Double bookings: <b>{{ m.double_writes }}</b> · Model calls: {{ m.llm_calls }}</p></div>
+  <div class="card"><h2>By failure reason</h2><table><tr><th>Reason</th><th>Contacted</th><th>Replied</th><th>Fixed</th></tr>
+    {% for r, v in m.by_reason.items() %}<tr><td class="small">{{ r }}</td><td>{{ v.contacted }}</td><td>{{ v.replied }}</td><td>{{ v.fixed }}</td></tr>{% endfor %}</table></div>
+</div>
+<div class="card" style="margin-top:16px"><h2>How cost is estimated</h2>
+<p class="small">Openers at ₹{{ s.cost_opener_utility }} (Meta utility rate), later agent messages at ₹{{ s.cost_service_reply }} (service rate, free allowance ignored), plus ₹{{ s.cost_model_hosting }} per contacted shipment for model and hosting, plus {{ '%.0f' % (s.gst*100) }}% GST. Provider markup and desk time are left out. Messages sent: {{ m.messages_out }}, received: {{ m.messages_in }}. Total so far: ₹{{ '%.2f' % m.total_cost }}.</p></div>
+{% endblock %}
