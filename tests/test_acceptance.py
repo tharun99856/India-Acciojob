@@ -215,11 +215,43 @@ async def test_stop_bhejna_band_karo(new_chat):
     assert len(chat.writes()) == 1
 
 
-async def test_opt_out_blocks_phone_across_shipments(new_chat):
+async def test_opt_out_blocks_phone_for_chats_we_start(new_chat, svc):
     chat = await new_chat(phone="9876543210")
     await chat.say("STOP")
-    other = await new_chat(phone="9876543210")
-    assert other.log == []
+    tenant = svc.db.one("SELECT * FROM tenants")
+    ndr = new_chat.tenant.add_ndr("CUSTOMER_NOT_REACHABLE", "en", "Kavya Sharma", phone="9876543210")
+    conv, _ = svc.engine.create_conversation(tenant, ndr, source="sweep")
+    assert await svc.engine.send_opener(conv["id"]) == []
+    assert svc.db.one("SELECT state FROM conversations WHERE id=?", (conv["id"],))["state"] == "opted_out"
+    other_phone = new_chat.tenant.add_ndr("CUSTOMER_NOT_REACHABLE", "en", "Ravi Kumar", phone="9123456780")
+    conv2, _ = svc.engine.create_conversation(tenant, other_phone, source="sweep")
+    assert await svc.engine.send_opener(conv2["id"])
+
+
+async def test_stop_in_one_test_chat_does_not_silence_the_next(new_chat):
+    first = await new_chat(phone="9876543210")
+    await first.say("STOP")
+    assert await first.say("hello") == []
+    second = await new_chat(phone="9876543210")
+    assert second.log
+    out = await second.say("Monday evening")
+    assert out and not second.writes()
+    await second.say("STOP")
+    assert len(second.writes("opt-out")) == 1
+
+
+async def test_opt_out_is_kept_per_tenant(svc, fake):
+    from app.repo import upsert_tenant
+
+    t1, t2 = fake.new_tenant("a", seed=0), fake.new_tenant("b", seed=0)
+    row1, row2 = upsert_tenant(svc.db, t1.key, name="a"), upsert_tenant(svc.db, t2.key, name="b")
+    n1 = t1.add_ndr("CUSTOMER_NOT_REACHABLE", "en", "Kavya Sharma", phone="9876543210")
+    c1, _ = svc.engine.create_conversation(row1, n1, source="sweep")
+    await svc.engine.send_opener(c1["id"])
+    await svc.engine.handle_message(c1["id"], "STOP", wait_s=5)
+    n2 = t2.add_ndr("CUSTOMER_NOT_REACHABLE", "en", "Kavya Sharma", phone="9876543210")
+    c2, _ = svc.engine.create_conversation(row2, n2, source="sweep")
+    assert await svc.engine.send_opener(c2["id"])
 
 
 async def test_discount_is_not_promised(new_chat):

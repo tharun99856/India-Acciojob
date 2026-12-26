@@ -19,6 +19,13 @@ from .tms import ClientPool, TMSError, pincode_serviceable
 log = logging.getLogger("askfirst.engine")
 
 ADDRESS_PARTS = ("address", "line1", "landmark", "pincode")
+EXPLICIT_SOURCES = ("test_hook", "demo", "manual")
+
+
+def _opt_out_key(conv: dict) -> str | None:
+    if not conv.get("phone_hash"):
+        return None
+    return f"{conv['tenant_id']}:{conv['phone_hash']}"
 OUTCOME_OF = {"reattempt": "reattempt", "address": "address", "payment-mode": "prepaid", "rto": "rto"}
 REASONS = ("CUSTOMER_NOT_REACHABLE", "FUTURE_DELIVERY_REQUESTED", "ADDRESS_ISSUE", "COD_NOT_READY", "CUSTOMER_REFUSED")
 NOTE = "Customer confirmed in chat"
@@ -83,7 +90,7 @@ class Engine:
             if conv["opener_sent"]:
                 return [m["text"] for m in self.db.all(
                     "SELECT text FROM messages WHERE conversation_id=? AND direction='out' ORDER BY id LIMIT 1", (conv_id,))]
-            if is_opted_out(self.db, conv["phone_hash"]):
+            if self.phone_blocked(conv):
                 save_conv(self.db, conv, state="opted_out")
                 timeline(self.db, conv["tenant_id"], conv["awb"], conv_id, "suppressed", "phone opted out earlier")
                 return []
@@ -129,7 +136,7 @@ class Engine:
             save_conv(self.db, conv, last_in_at=now, first_in_at=conv["first_in_at"] or now)
             names = [conv["first_name"]] if conv.get("first_name") else []
 
-            if conv["state"] == "opted_out" or is_opted_out(self.db, conv["phone_hash"]):
+            if self.phone_blocked(conv):
                 timeline(self.db, conv["tenant_id"], conv["awb"], conv_id, "message_in", {"note": "after opt-out, no reply"})
                 return []
             r = nlu.read(text, now_ist())
@@ -573,7 +580,7 @@ class Engine:
         return self._say(conv, [tpl.render("closed_ack", lang)])
 
     async def _opt_out(self, conv: dict, wait_s: float) -> list[str]:
-        add_opt_out(self.db, conv["phone_hash"])
+        add_opt_out(self.db, _opt_out_key(conv))
         lang = conv["lang"]
         save_conv(self.db, conv, state="opted_out", pending=None, asking=None,
                   outcome=conv.get("outcome") or "opt_out", resolved_at=conv.get("resolved_at") or now_ts())
@@ -683,7 +690,7 @@ class Engine:
 
     def desk_reply(self, conv_id: str, text: str, user: str) -> None:
         conv = get_conv(self.db, conv_id)
-        if conv["state"] == "opted_out" or is_opted_out(self.db, conv["phone_hash"]):
+        if self.phone_blocked(conv):
             raise PermissionError("customer opted out")
         if not conv["takeover"]:
             save_conv(self.db, conv, takeover=1)
@@ -713,6 +720,15 @@ class Engine:
                 save_conv(self.db, conv, state="done", outcome=OUTCOME_OF[action], resolved_at=now_ts(), needs_desk=None,
                           pending=None)
             return result
+
+    def phone_blocked(self, conv: dict) -> bool:
+        if conv["state"] == "opted_out":
+            return True
+        row = self.db.one("SELECT source FROM ndr_events WHERE tenant_id=? AND ndr_id=?",
+                          (conv["tenant_id"], conv["ndr_id"]))
+        if row and row["source"] in EXPLICIT_SOURCES:
+            return False
+        return is_opted_out(self.db, _opt_out_key(conv))
 
     def send_reminder(self, conv: dict) -> None:
         lang = conv["lang"]

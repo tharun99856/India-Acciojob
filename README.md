@@ -2,7 +2,7 @@
 
 A chat agent that rescues failed cash-on-delivery orders for Dellivery. When a courier reports a failed delivery (an NDR), AskFirst messages the customer in their language, finds out what would fix it (a new day and slot, a corrected address, paying online, or a return), confirms the exact change, and writes it to the TMS once. A desk console shows every chat and lets a person take over.
 
-- **Live app:** _add the deployed URL here_
+- **Live app:** https://askfirst-04bz.onrender.com (desk console at `/console`, health at `/healthz`)
 - **Discovery note:** [docs/discovery.md](docs/discovery.md)
 
 ## The five rules
@@ -105,7 +105,7 @@ The console ([app/console.py](app/console.py)) has a "needs you" list (second at
 
 - **PII:** phone numbers, names, addresses and pincodes are masked in the timeline and logs. The model sees masked text with every digit removed. Address chats and messages with address or phone cues never reach it.
 - **Promises:** no template contains refund, discount or free-delivery words (a test checks this). Desk replies with those words need a second confirmation.
-- **STOP:** read in four languages, with exceptions for phrases like "bus stop" and "stop wasting my time". The phone number is blocked for every shipment, the opt-out is written to the TMS, and nothing is sent again, including by the desk.
+- **STOP:** read in four languages, with exceptions for phrases like "bus stop" and "stop wasting my time". The chat stops at once, the opt-out is written to the TMS, and nothing more is sent in that chat, including by the desk. The phone number is also blocked, per client, for every chat AskFirst starts on its own (sweeps, webhooks, reminders). A chat someone starts on purpose (a test hook or the demo button) is judged on its own shipment, because every NDR the sandbox generates through `/v1/sandbox/ndr` has the same phone number, and one STOP would otherwise silence every later test.
 - **Secrets:** TMS keys are stored encrypted (Fernet). Chat links use random tokens. The console needs a login. Access logs are off because URLs carry tokens. The app refuses to start on Postgres with the default secret or console password.
 
 ## Tests and evaluation
@@ -114,7 +114,7 @@ The console ([app/console.py](app/console.py)) has a "needs you" list (second at
 python -m pytest -q
 ```
 
-143 tests: every acceptance case in the PRD, lost responses, restart with the same key, TMS down, second re-attempt rejected, STOP across shipments, plus unit tests for dates, STOP, language, addresses, the TMS client, rate limiting and the HTTP hooks.
+148 tests: every acceptance case in the PRD, lost responses, restart with the same key, TMS down, second re-attempt rejected, STOP blocking the phone for chats we start, read-back against the real sandbox's response shapes, plus unit tests for dates, STOP, language, addresses, the TMS client, rate limiting and the HTTP hooks.
 
 ```powershell
 python -m eval.run_samples ..\_pack\sample_conversations.jsonl
@@ -136,7 +136,7 @@ The harness replays chats against the fake TMS, which loses 30% of write respons
 python -m eval.live_check
 ```
 
-Creates a fresh sandbox tenant (the key is never printed), prints the response shapes AskFirst depends on (keys and types only, no customer data), runs one chat per failure reason through the real agent, and replays one write with the same Idempotency-Key. Set `TMS_BASE_URL` to run it against the fake TMS instead; there it passes 7/7.
+Creates a fresh sandbox tenant (the key is never printed), prints the response shapes AskFirst depends on (keys and types only, no customer data), runs one chat per failure reason through the real agent, and replays one write with the same Idempotency-Key. Against the real sandbox on 26 Dec it passed 7/7; it also passes 7/7 against the fake TMS (set `TMS_BASE_URL`).
 
 ## Deploy
 
@@ -151,5 +151,4 @@ The pilot pack and any keys stay out of the repo ([.gitignore](.gitignore)).
 
 - Per-brand configuration (G2): brand names appear in messages, but tone and allowed actions are the same for every brand.
 - "Rescued" needs delivery results from the TMS; until then the console shows fixed shipments awaiting delivery.
-- The sandbox's tenant endpoint returned 500 throughout the build on 26 Dec, so live behaviour is checked against the documented API through the fake TMS. Run `python -m eval.live_check` once it is back.
-- The Postgres path has been read but not run (no Postgres on the build machine); it is exercised on first deploy.
+

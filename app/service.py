@@ -12,7 +12,7 @@ from .db import Database, get_db
 from .engine import Engine
 from .outbox import Outbox
 from .ratelimit import PRIORITY_READ, PRIORITY_SWEEP
-from .repo import get_conv, messages, tenant_key, timeline, upsert_tenant
+from .repo import get_conv, messages, save_conv, tenant_key, timeline, upsert_tenant
 from .tms import ClientPool, TMSError, create_tenant, tenant_key_from, unwrap
 
 log = logging.getLogger("askfirst.service")
@@ -142,6 +142,9 @@ class Service:
                 async with self.engine.lock(row["id"]):
                     conv = get_conv(self.db, row["id"])
                     if conv["takeover"] or conv["state"] not in ("open", "confirm") or conv["reminder_sent"]:
+                        continue
+                    if self.engine.phone_blocked(conv):
+                        save_conv(self.db, conv, state="opted_out")
                         continue
                     if conv["last_in_at"] and conv["last_in_at"] >= conv["last_out_at"]:
                         continue

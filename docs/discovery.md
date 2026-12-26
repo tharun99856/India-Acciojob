@@ -54,13 +54,14 @@ A chat agent that asks the customer, confirms the exact change, and writes it to
 | 300 sample chats from the pack, against a fake TMS that loses 30% of responses and fails 10% of calls | 300/300 outcomes, 300/300 reply language, 0 double bookings |
 | 73 harder messages of my own (typos, Tamil in Latin letters, two requests in one line) | 66/73 on the first run; fixed, now 73/73 |
 | 27 more held-out messages, scored once before any fix | 26/27 (96%); the miss was a spelling of "tomorrow" in Tamil |
-| 143 automated tests: every acceptance case in the PRD, the lost-response case, restart with the same key, TMS down, STOP across shipments | all pass |
+| 148 automated tests: every acceptance case in the PRD, the lost-response case, restart with the same key, TMS down, STOP blocking the phone | all pass |
+| Live sandbox, one chat per reason through the real agent, plus a replay with the same key | 7/7 |
 
 Cost per fixed shipment is about ₹0.80 (WhatsApp utility and service prices, model and hosting, 18% GST), against ₹150 to ₹200 for a return.
 
 ## Risks and open questions
 
 - **Delivery outcomes.** "Rescued" needs the courier's next attempt result. Until the TMS reports deliveries, the console shows "fixed, awaiting delivery" and does not claim a rescue rate.
-- **Sandbox down.** Tenant creation returned 500 for over an hour on 26 Dec. Everything was built against a fake TMS that copies the documented behaviour. The live run will confirm response shapes.
+- **Sandbox quirks.** Tenant creation returned 500 for hours on 26 Dec, so the build used a fake TMS. When it came back, the real responses differed in small ways (re-attempts appear under `next_attempt`, pincode replies carry `valid`), and the read-back and the fake were updated to match. Every NDR from `/v1/sandbox/ndr` shares one phone number, so the phone-level STOP block applies to chats AskFirst starts itself, not to explicitly started test chats.
 - **"Not ordered" cases.** Sometimes a family member ordered. We ask once, then mark a return if they insist, as Ritu asked.
 - **Quiet hours.** No openers or reminders between 9 PM and 9 AM. Those NDRs queue until morning, which can miss the 30-minute target for evening failures.
