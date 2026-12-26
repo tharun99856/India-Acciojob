@@ -83,6 +83,8 @@ Eight tables:
 
 Chat states are `queued`, `open`, `confirm`, `writing`, `done`, `desk`, `closed` and `opted_out`. The same SQL runs on SQLite and Postgres. The adapter swaps placeholders and reconnects once if Postgres drops the connection.
 
+If Postgres can't be reached at start-up, the app opens a local SQLite file instead and says so in `/healthz`. If Postgres stops answering while the app runs, the background loop restarts the process after 3 minutes so it comes back up on SQLite. This keeps the live link working after Render's free database expires (around 25 Jan 2027), at the cost of chat history.
+
 ## Why it's built this way
 
 - **One process, one worker:** per-chat locks, the rate limiter and the background loop live in memory. That keeps the code small and fits a free host, but AskFirst must run as a single instance. Running more than one would mean moving those into Postgres.

@@ -1,6 +1,7 @@
 import httpx
 import pytest
 
+from app.config import settings
 from app.main import create_app
 from app.templates import PROMISE_WORDS, T
 
@@ -124,3 +125,60 @@ async def test_keepalive_pings_own_url_once_per_interval(svc, monkeypatch):
     await svc.tick()
     await asyncio.sleep(0)
     assert calls == [1]
+
+
+async def test_unreachable_postgres_falls_back_to_sqlite():
+    from app.db import open_database
+
+    db = open_database("postgresql://askfirst:x@127.0.0.1:1/none", "sqlite:///:memory:")
+    assert db.kind == "sqlite" and db.fell_back
+    assert db.one("SELECT COUNT(*) AS n FROM conversations")["n"] == 0
+
+
+async def test_bad_sqlite_path_is_not_hidden_by_fallback():
+    from app.db import open_database
+
+    with pytest.raises(Exception):
+        open_database("sqlite:///no/such/folder/x.db", "sqlite:///:memory:")
+
+
+async def test_worker_restarts_when_postgres_stays_down(svc, monkeypatch):
+    class OperationalError(Exception):
+        pass
+
+    async def down(*a, **k):
+        raise OperationalError("server closed the connection")
+
+    exits = []
+    monkeypatch.setattr(svc.db, "kind", "postgres")
+    monkeypatch.setattr(svc.outbox, "resume_due", down)
+    monkeypatch.setattr(svc, "_exit", exits.append)
+    monkeypatch.setattr(settings, "db_down_restart_s", 0.0)
+    await svc._run_tick()
+    assert exits == []
+    await svc._run_tick()
+    assert exits == [3]
+
+
+async def test_worker_ignores_other_errors_and_recovers(svc, monkeypatch):
+    calls = {"n": 0}
+
+    async def flaky(*a, **k):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise ValueError("not a database problem")
+        return 0
+
+    exits = []
+    monkeypatch.setattr(svc.db, "kind", "postgres")
+    monkeypatch.setattr(svc.outbox, "resume_due", flaky)
+    monkeypatch.setattr(svc, "_exit", exits.append)
+    monkeypatch.setattr(settings, "db_down_restart_s", 0.0)
+    await svc._run_tick()
+    await svc._run_tick()
+    assert exits == [] and svc._db_down_since is None
+
+
+async def test_healthz_reports_database(http):
+    r = await http.get("/healthz")
+    assert r.status_code == 200 and r.json()["db"] == "sqlite" and r.json()["ok"]

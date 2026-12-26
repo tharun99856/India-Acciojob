@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import logging
 import time
 from typing import Any
@@ -8,7 +9,7 @@ from typing import Any
 import httpx
 
 from .config import in_quiet_hours, now_ts, settings
-from .db import Database, get_db
+from .db import Database, get_db, is_connection_error
 from .engine import Engine
 from .outbox import Outbox
 from .ratelimit import PRIORITY_READ, PRIORITY_SWEEP
@@ -30,6 +31,8 @@ class Service:
         self._task: asyncio.Task | None = None
         self._last_sweep = 0.0
         self._last_ping = 0.0
+        self._db_down_since: float | None = None
+        self._exit = os._exit
         self._demo_lock = asyncio.Lock()
 
     async def start_for_awb(self, awb: str, api_key: str, *, from_eval: bool, wait_s: float) -> tuple[dict, list[str]]:
@@ -181,12 +184,25 @@ class Service:
         except Exception:
             log.exception("sweep failed")
 
+    async def _run_tick(self) -> None:
+        try:
+            await self.tick()
+            self._db_down_since = None
+        except Exception as exc:
+            log.exception("worker tick failed")
+            if self.db.kind != "postgres" or not is_connection_error(exc):
+                return
+            now = time.monotonic()
+            if self._db_down_since is None:
+                self._db_down_since = now
+            elif now - self._db_down_since >= settings.db_down_restart_s:
+                log.error("Postgres has been unreachable for %.0fs; restarting to switch to SQLite",
+                          now - self._db_down_since)
+                self._exit(3)
+
     async def _loop(self) -> None:
         while True:
-            try:
-                await self.tick()
-            except Exception:
-                log.exception("worker tick failed")
+            await self._run_tick()
             await asyncio.sleep(settings.worker_tick_s)
 
     def start(self) -> None:

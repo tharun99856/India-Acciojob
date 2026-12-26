@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 import threading
 from typing import Any, Iterable
+
+log = logging.getLogger("askfirst.db")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tenants (
@@ -130,6 +133,7 @@ CREATE TABLE IF NOT EXISTS usage_events (
 class Database:
     def __init__(self, url: str):
         self.url = url
+        self.fell_back = False
         self.lock = threading.RLock()
         if url.startswith("postgres://") or url.startswith("postgresql://"):
             import psycopg
@@ -158,7 +162,7 @@ class Database:
         try:
             return self.conn.execute(self._sql(sql), args)
         except Exception as exc:
-            if self.kind != "postgres" or type(exc).__name__ not in ("OperationalError", "InterfaceError"):
+            if self.kind != "postgres" or not is_connection_error(exc):
                 raise
             try:
                 self.conn.close()
@@ -211,6 +215,23 @@ class Database:
             self.conn.close()
 
 
+def is_connection_error(exc: BaseException) -> bool:
+    return type(exc).__name__ in ("OperationalError", "InterfaceError")
+
+
+def open_database(url: str, fallback_url: str) -> Database:
+    try:
+        return Database(url)
+    except Exception as exc:
+        if not url.startswith(("postgres://", "postgresql://")) or not is_connection_error(exc):
+            raise
+        log.error("Postgres is unreachable (%s); running on a local SQLite file until the next restart",
+                  type(exc).__name__)
+        db = Database(fallback_url)
+        db.fell_back = True
+        return db
+
+
 def dumps(obj: Any) -> str:
     return json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
@@ -229,7 +250,7 @@ def get_db() -> Database:
     if _db is None:
         from .config import settings
 
-        _db = Database(settings.database_url)
+        _db = open_database(settings.database_url, settings.fallback_database_url)
     return _db
 
 

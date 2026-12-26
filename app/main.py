@@ -161,9 +161,17 @@ def create_app(service: Service | None = None, start_worker: bool | None = None)
         return {"messages": [{"text": t} for t in texts]}
 
     @app.get("/healthz")
-    async def healthz():
-        return {"ok": True, "eval_hooks": settings.eval_hooks_enabled,
-                "version": os.getenv("RENDER_GIT_COMMIT", "local")[:7]}
+    async def healthz(request: Request):
+        db = request.app.state.svc.db
+        body = {"ok": True, "eval_hooks": settings.eval_hooks_enabled,
+                "version": os.getenv("RENDER_GIT_COMMIT", "local")[:7],
+                "db": "sqlite-fallback" if db.fell_back else db.kind}
+        try:
+            db.one("SELECT 1 AS x")
+        except Exception:
+            body["ok"] = False
+            return JSONResponse(body, status_code=503)
+        return body
 
     from .console import router as console_router
 

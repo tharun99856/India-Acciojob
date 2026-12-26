@@ -2,7 +2,7 @@
 
 A chat agent that rescues failed cash-on-delivery orders for Dellivery. When a courier reports a failed delivery (an NDR), AskFirst messages the customer in their language, finds out what would fix it (a new day and slot, a corrected address, paying online, or a return), confirms the exact change, and writes it to the TMS once. A desk console shows every chat and lets a person take over.
 
-- **Live app:** https://askfirst-04bz.onrender.com (desk console at `/console`, health at `/healthz`)
+- **Live app:** https://askfirst-04bz.onrender.com (desk console at `/console`, health at `/healthz`), up until at least 31 Jan 2027. Render's free database runs out around 25 Jan; after that the app keeps working on a fallback database (see [Hosting on the free tier](#hosting-on-the-free-tier)).
 - **Discovery note:** [docs/discovery.md](docs/discovery.md)
 - **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
@@ -66,6 +66,8 @@ Errors: 401 for a key the TMS rejects, 404 for an unknown AWB or conversation, 5
 |---|---|---|
 | `TMS_BASE_URL` | the sandbox | TMS address |
 | `DATABASE_URL` | `sqlite:///askfirst.db` | SQLite locally, `postgresql://...` on the host |
+| `FALLBACK_DATABASE_URL` | a SQLite file in the temp folder | Used when Postgres can't be reached |
+| `DB_DOWN_RESTART_S` | `180` | Restart after Postgres has been unreachable this long, to switch to the fallback |
 | `SECRET_KEY` | dev value | Encrypts stored TMS keys and signs console cookies. Required on Postgres. |
 | `CONSOLE_USER` / `CONSOLE_PASSWORD` | `desk` / `desk-demo` | Console login. The password must be changed on Postgres. |
 | `PUBLIC_BASE_URL` | `RENDER_EXTERNAL_URL` on Render | The app's https address, used for the TMS webhook and the keep-alive ping |
@@ -148,7 +150,7 @@ The live app costs nothing to run. It is on Render's free plan, and the model re
 | Piece | Free plan | How AskFirst fits it |
 |---|---|---|
 | Web service | Render free instance: 512 MB RAM, 750 hours a month, sleeps after 15 minutes without traffic | The app pings its own `/healthz` every 10 minutes, so it doesn't sleep. One service running all month stays inside 750 hours. |
-| Database | Render free Postgres: 1 GB, deleted 30 days after it is created | A chat takes a few kilobytes. The live database was created on 26 Dec 2026, so it lasts until about 25 Jan 2027. |
+| Database | Render free Postgres: 1 GB, expires 30 days after it is created | A chat takes a few kilobytes. The live database was created on 26 Dec 2026, so it lasts until about 25 Jan 2027. After that the app switches to a local SQLite file by itself (below). |
 | Disk | None | This is why the host uses Postgres: a SQLite file would be wiped on every deploy. |
 | Model reader | Off (`LLM_ENABLED=false`) | Rules read every message, so no paid API is needed. |
 
@@ -156,7 +158,8 @@ Worth knowing:
 
 - A push to `main` redeploys the app. The build takes a few minutes, and `/healthz` shows which commit is live.
 - If the app ever does fall asleep, for example after a failed deploy, the first request can take about a minute while it starts.
-- When the database expires, create a new free Postgres (on Render, or elsewhere, such as Neon), set `DATABASE_URL` and redeploy. The tables are created on start-up.
+- **After 25 Jan the link stays up with nobody touching it.** If Postgres can't be reached when the app starts, it runs on a local SQLite file instead. If Postgres goes away while the app is running, it restarts itself after 3 minutes to make that switch. The test hooks, the demo chat and the console keep working through 31 Jan. What's lost is history: chats saved in Postgres aren't visible, and the SQLite file starts empty whenever Render restarts the service. `/healthz` shows `"db": "sqlite-fallback"` once the switch has happened.
+- To get a lasting database back, create a new free Postgres (on Render, or elsewhere, such as Neon), set `DATABASE_URL` and redeploy. The tables are created on start-up.
 - The cost per fixed shipment above (about ₹0.80) is what real WhatsApp messages would cost. The free demo uses the web chat page, so it sends none.
 
 ## Deploy

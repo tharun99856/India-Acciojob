@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
@@ -30,6 +31,9 @@ def _int(name: str, default: int) -> int:
 class Settings:
     tms_base_url: str = field(default_factory=lambda: os.getenv("TMS_BASE_URL", "https://d2fx6o52qv8n2b.cloudfront.net").rstrip("/"))
     database_url: str = field(default_factory=lambda: os.getenv("DATABASE_URL", "sqlite:///askfirst.db"))
+    fallback_database_url: str = field(default_factory=lambda: os.getenv(
+        "FALLBACK_DATABASE_URL", "sqlite:///" + os.path.join(tempfile.gettempdir(), "askfirst-fallback.db")))
+    db_down_restart_s: float = field(default_factory=lambda: _float("DB_DOWN_RESTART_S", 180.0))
     secret_key: str = field(default_factory=lambda: os.getenv("SECRET_KEY", "dev-only-change-me"))
     public_base_url: str = field(default_factory=lambda: (
         os.getenv("PUBLIC_BASE_URL") or os.getenv("RENDER_EXTERNAL_URL") or "").rstrip("/"))
