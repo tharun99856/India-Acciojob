@@ -2,8 +2,7 @@ services:
   - type: web
     name: askfirst
     runtime: docker
-    plan: starter
-    numInstances: 1
+    plan: free
     healthCheckPath: /healthz
     envVars:
       - key: DATABASE_URL
@@ -14,14 +13,10 @@ services:
         generateValue: true
       - key: CONSOLE_PASSWORD
         sync: false
-      - key: PUBLIC_BASE_URL
-        sync: false
       - key: EVAL_HOOKS_ENABLED
         value: "true"
-      - key: DEMO_TMS_API_KEY
-        sync: false
       - key: LLM_ENABLED
         value: "false"
 databases:
   - name: askfirst-db
-    plan: basic-256mb
+    plan: free

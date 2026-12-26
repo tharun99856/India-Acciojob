@@ -31,7 +31,10 @@ class Settings:
     tms_base_url: str = field(default_factory=lambda: os.getenv("TMS_BASE_URL", "https://d2fx6o52qv8n2b.cloudfront.net").rstrip("/"))
     database_url: str = field(default_factory=lambda: os.getenv("DATABASE_URL", "sqlite:///askfirst.db"))
     secret_key: str = field(default_factory=lambda: os.getenv("SECRET_KEY", "dev-only-change-me"))
-    public_base_url: str = field(default_factory=lambda: os.getenv("PUBLIC_BASE_URL", "").rstrip("/"))
+    public_base_url: str = field(default_factory=lambda: (
+        os.getenv("PUBLIC_BASE_URL") or os.getenv("RENDER_EXTERNAL_URL") or "").rstrip("/"))
+    keepalive_enabled: bool = field(default_factory=lambda: _bool("KEEPALIVE_ENABLED", True))
+    keepalive_every_s: float = field(default_factory=lambda: _float("KEEPALIVE_EVERY_S", 600.0))
 
     eval_hooks_enabled: bool = field(default_factory=lambda: _bool("EVAL_HOOKS_ENABLED", True))
     eval_write_wait_s: float = field(default_factory=lambda: _float("EVAL_WRITE_WAIT_S", 25.0))

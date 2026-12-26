@@ -29,6 +29,7 @@ class Service:
         self.engine = Engine(self.db, self.pool, self.outbox)
         self._task: asyncio.Task | None = None
         self._last_sweep = 0.0
+        self._last_ping = 0.0
         self._demo_lock = asyncio.Lock()
 
     async def start_for_awb(self, awb: str, api_key: str, *, from_eval: bool, wait_s: float) -> tuple[dict, list[str]]:
@@ -153,10 +154,21 @@ class Service:
         for conv in rows:
             self.db.execute("UPDATE conversations SET needs_desk='no_reply', updated_at=? WHERE id=?", (now, conv["id"]))
             timeline(self.db, conv["tenant_id"], conv["awb"], conv["id"], "handed_to_desk", {"why": "no_reply"})
+        if (settings.keepalive_enabled and settings.public_base_url
+                and time.monotonic() - self._last_ping >= settings.keepalive_every_s):
+            self._last_ping = time.monotonic()
+            asyncio.get_running_loop().create_task(self._keepalive())
         if settings.sweep_enabled and time.monotonic() - self._last_sweep >= settings.sweep_interval_s:
             self._last_sweep = time.monotonic()
             for tenant in self.db.all("SELECT * FROM tenants WHERE from_eval=0"):
                 asyncio.get_running_loop().create_task(self._safe_sweep(tenant))
+
+    async def _keepalive(self) -> None:
+        try:
+            async with httpx.AsyncClient(timeout=10) as client:
+                await client.get(f"{settings.public_base_url}/healthz")
+        except Exception as exc:
+            log.info("keep-alive ping failed: %s", type(exc).__name__)
 
     async def _safe_sweep(self, tenant: dict) -> None:
         try:

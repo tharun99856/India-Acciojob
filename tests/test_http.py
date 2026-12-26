@@ -102,3 +102,25 @@ def test_no_template_promises_refund_or_discount():
 def test_every_template_has_four_languages():
     for key, langs in T.items():
         assert set(langs) >= {"en", "hinglish", "hi", "ta"}, key
+
+
+async def test_keepalive_pings_own_url_once_per_interval(svc, monkeypatch):
+    import asyncio
+
+    from app.config import settings
+
+    calls = []
+
+    async def ping():
+        calls.append(1)
+
+    monkeypatch.setattr(svc, "_keepalive", ping)
+    monkeypatch.setattr(settings, "public_base_url", "")
+    await svc.tick()
+    await asyncio.sleep(0)
+    assert calls == []
+    monkeypatch.setattr(settings, "public_base_url", "https://askfirst.onrender.com")
+    await svc.tick()
+    await svc.tick()
+    await asyncio.sleep(0)
+    assert calls == [1]

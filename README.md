@@ -67,7 +67,8 @@ Errors: 401 for a key the TMS rejects, 404 for an unknown AWB or conversation, 5
 | `DATABASE_URL` | `sqlite:///askfirst.db` | SQLite locally, `postgresql://...` on the host |
 | `SECRET_KEY` | dev value | Encrypts stored TMS keys and signs console cookies. Required on Postgres. |
 | `CONSOLE_USER` / `CONSOLE_PASSWORD` | `desk` / `desk-demo` | Console login. The password must be changed on Postgres. |
-| `PUBLIC_BASE_URL` | empty | The app's https address, used to register the TMS webhook |
+| `PUBLIC_BASE_URL` | `RENDER_EXTERNAL_URL` on Render | The app's https address, used for the TMS webhook and the keep-alive ping |
+| `KEEPALIVE_ENABLED` | `true` | Ping the app's own `/healthz` every 10 minutes so a free host does not sleep |
 | `EVAL_HOOKS_ENABLED` | `true` | Test hooks |
 | `DEMO_TMS_API_KEY` | empty | Key for the demo tenant; without it one sandbox tenant is created |
 | `SWEEP_ENABLED` | `true` | Poll open NDRs for the demo tenant every 10 minutes |
@@ -139,9 +140,9 @@ Creates a fresh sandbox tenant (the key is never printed), prints the response s
 
 ## Deploy
 
-Run exactly one instance with one worker: the per-chat locks, the rate limiter and the background worker live in memory. Use a host that does not sleep, so the test hooks never hit a cold start.
+Run exactly one instance with one worker: the per-chat locks, the rate limiter and the background worker live in memory.
 
-- **Render:** [render.yaml](render.yaml) creates an always-on Starter web service from the Dockerfile and a managed Postgres. Set `CONSOLE_PASSWORD`, `PUBLIC_BASE_URL` and optionally `DEMO_TMS_API_KEY` in the dashboard.
+- **Render (free):** [render.yaml](render.yaml) creates a free web service from the Dockerfile and a free Postgres. In the dashboard choose New, Blueprint, pick this repo and set `CONSOLE_PASSWORD`. Render passes the service's own address in `RENDER_EXTERNAL_URL`; the app uses it for the TMS webhook and pings its own `/healthz` every 10 minutes, so the free service does not go to sleep (one service running all month fits in Render's 750 free hours). Render's free Postgres expires 30 days after it is created.
 - **Anywhere else:** build the [Dockerfile](Dockerfile), or use the [Procfile](Procfile), with `DATABASE_URL`, `SECRET_KEY` and `CONSOLE_PASSWORD` set.
 
 The pilot pack and any keys stay out of the repo ([.gitignore](.gitignore)).
