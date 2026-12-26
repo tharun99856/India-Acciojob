@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import asyncio
 import logging
 from contextlib import asynccontextmanager
@@ -161,7 +162,8 @@ def create_app(service: Service | None = None, start_worker: bool | None = None)
 
     @app.get("/healthz")
     async def healthz():
-        return {"ok": True, "eval_hooks": settings.eval_hooks_enabled}
+        return {"ok": True, "eval_hooks": settings.eval_hooks_enabled,
+                "version": os.getenv("RENDER_GIT_COMMIT", "local")[:7]}
 
     from .console import router as console_router
 

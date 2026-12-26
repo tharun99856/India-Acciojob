@@ -244,6 +244,8 @@ class TMSClient:
 def pincode_serviceable(data: Any) -> bool | None:
     if not isinstance(data, dict):
         return None
+    if data.get("valid") is False:
+        return False
     for k in ("serviceable", "is_serviceable", "deliverable", "available", "ok"):
         if k in data and isinstance(data[k], bool):
             return data[k]

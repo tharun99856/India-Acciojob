@@ -36,18 +36,31 @@ def make_key(tenant_key_hash: str, ndr_id: str, action: str, body: dict) -> str:
 
 
 def shipment_reflects(action: str, body: dict, shipment: Any) -> bool:
+    s = shipment if isinstance(shipment, dict) else {}
     blob = json.dumps(shipment, ensure_ascii=False).lower()
+    status = str(s.get("status") or "").upper()
     if action == "reattempt":
-        return str(body.get("date", "")).lower() in blob and str(body.get("slot", "")).lower() in blob \
-            and "reattempt" in blob.replace("-", "").replace("_", "")
+        nxt = s.get("next_attempt") if "next_attempt" in s else s.get("reattempt")
+        if isinstance(nxt, dict):
+            return str(nxt.get("date")) == str(body.get("date")) and str(nxt.get("slot")).lower() == str(body.get("slot")).lower()
+        if "next_attempt" in s or "reattempt" in s:
+            return False
+        return str(body.get("date", "")) in blob and str(body.get("slot", "")).lower() in blob and "REATTEMPT" in status
     if action == "address":
+        addr = s.get("address")
+        if isinstance(addr, dict):
+            same_pin = str(addr.get("pincode")) == str(body.get("pincode"))
+            same_landmark = str(addr.get("landmark") or "").strip().lower() == str(body.get("landmark") or "").strip().lower()
+            return same_pin and same_landmark
         return str(body.get("pincode", "")) in blob and str(body.get("landmark", "")).lower() in blob
     if action == "payment-mode":
+        if "payment_mode" in s:
+            return "PREPAID" in str(s.get("payment_mode")).upper()
         return "prepaid" in blob
     if action == "rto":
-        return "rto" in blob
+        return "RTO" in status
     if action == "opt-out":
-        return "opt" in blob
+        return s.get("opted_out") is True
     return False
 
 

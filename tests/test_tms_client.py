@@ -105,3 +105,38 @@ async def test_rate_limiter_caps_calls_and_prefers_writes():
     await asyncio.gather(*tasks)
     assert time.monotonic() - t0 >= 0.9
     assert order[3] == "write"
+
+
+def _real(**changes):
+    base = {"awb": "DLVS1", "brand": "Plum", "status": "NDR", "payment_mode": "COD", "cod_amount": 899,
+            "address": {"line1": "71, Gandhi Nagar", "city": "Mumbai", "pincode": "400013"},
+            "next_attempt": None, "payment_link": None, "opted_out": False, "timeline": []}
+    base.update(changes)
+    return base
+
+
+def test_read_back_uses_real_sandbox_fields():
+    from app.outbox import shipment_reflects
+
+    untouched = _real()
+    for action, body in [("reattempt", {"date": "2026-12-28", "slot": "evening"}), ("opt-out", {}), ("rto", {}),
+                         ("payment-mode", {"mode": "prepaid"}),
+                         ("address", {"line1": "Flat 1", "landmark": "SBI ATM", "city": "Mumbai", "pincode": "400013"})]:
+        assert not shipment_reflects(action, body, untouched), action
+    assert shipment_reflects("reattempt", {"date": "2026-12-28", "slot": "evening"},
+                             _real(status="REATTEMPT_SCHEDULED", next_attempt={"date": "2026-12-28", "slot": "evening"}))
+    assert not shipment_reflects("reattempt", {"date": "2026-12-29", "slot": "evening"},
+                                 _real(status="REATTEMPT_SCHEDULED", next_attempt={"date": "2026-12-28", "slot": "evening"}))
+    assert shipment_reflects("opt-out", {}, _real(opted_out=True))
+    assert shipment_reflects("rto", {}, _real(status="RTO_CONFIRMED"))
+    assert shipment_reflects("payment-mode", {"mode": "prepaid"}, _real(payment_mode="PREPAID_PENDING"))
+    assert shipment_reflects("address", {"line1": "Flat 1", "landmark": "SBI ATM", "city": "Bengaluru", "pincode": "560038"},
+                             _real(address={"line1": "Flat 1", "landmark": "SBI ATM", "city": "Bengaluru", "pincode": "560038"}))
+
+
+def test_pincode_reply_from_real_sandbox():
+    from app.tms import pincode_serviceable
+
+    assert pincode_serviceable({"pincode": "560038", "valid": True, "serviceable": True}) is True
+    assert pincode_serviceable({"pincode": "999999", "valid": True, "serviceable": False}) is False
+    assert pincode_serviceable({"pincode": "12345", "valid": False, "serviceable": False}) is False

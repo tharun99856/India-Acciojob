@@ -77,9 +77,10 @@ class Tenant:
             "items": [{"sku": f"SKU{n}", "name": "Kurta", "qty": 1}],
         }
         self.ndrs[ndr["ndr_id"]] = ndr
-        self.shipments[awb] = {"awb": awb, "status": "NDR", "payment_mode": "COD", "address": dict(ndr["address"]),
-                               "reattempt": None, "opted_out": False,
-                               "timeline": [{"event": "ndr", "reason_code": reason, "at": ndr["attempted_at"]}]}
+        self.shipments[awb] = {"awb": awb, "brand": ndr["brand"], "status": "NDR", "payment_mode": "COD",
+                               "cod_amount": ndr["cod_amount"], "address": dict(ndr["address"]),
+                               "next_attempt": None, "payment_link": None, "opted_out": False,
+                               "timeline": [{"event": "DELIVERY_FAILED", "detail": reason, "at": ndr["attempted_at"]}]}
         return ndr
 
 
@@ -179,11 +180,9 @@ class FakeTMS:
             t = auth(request)
             if isinstance(t, JSONResponse):
                 return t
-            if not re.fullmatch(r"\d{6}", pin):
-                return err(422, "INVALID_PINCODE", "pincode must be 6 digits")
-            ok = not pin.startswith(fake.config.unserved_prefixes) and pin not in fake.config.unserved_pincodes
-            city = next((c for c, p in CITIES if p[:3] == pin[:3]), None)
-            return {"pincode": pin, "serviceable": ok, "city": city}
+            valid = bool(re.fullmatch(r"[1-9]\d{5}", pin))
+            ok = valid and not pin.startswith(fake.config.unserved_prefixes) and pin not in fake.config.unserved_pincodes
+            return {"pincode": pin, "valid": valid, "serviceable": ok}
 
         @app.post("/v1/webhooks")
         async def webhooks(request: Request):
@@ -233,9 +232,9 @@ class FakeTMS:
                 return 422, {"error": {"code": "INVALID_SLOT", "message": "bad slot"}}
             if d < now.date() or d > now.date() + timedelta(days=3) or d.weekday() == 6:
                 return 422, {"error": {"code": "INVALID_DATE", "message": "today to 3 days ahead, not Sunday"}}
-            if s["reattempt"]:
+            if s["next_attempt"]:
                 return 409, {"error": {"code": "REATTEMPT_EXISTS", "message": "a re-attempt is already scheduled"}}
-            s["reattempt"] = {"date": body["date"], "slot": body["slot"]}
+            s["next_attempt"] = {"date": body["date"], "slot": body["slot"]}
             s["status"] = "REATTEMPT_SCHEDULED"
         elif action == "address":
             pin = str(body.get("pincode", ""))
@@ -246,11 +245,11 @@ class FakeTMS:
             if not body.get("line1") or not body.get("landmark"):
                 return 422, {"error": {"code": "INVALID_ADDRESS", "message": "line1 and landmark required"}}
             s["address"] = {k: body.get(k) for k in ("line1", "landmark", "city", "pincode")}
-            s["status"] = "ADDRESS_UPDATED"
         elif action == "payment-mode":
             if body.get("mode") != "prepaid":
                 return 422, {"error": {"code": "INVALID_MODE", "message": "mode must be prepaid"}}
-            s["payment_mode"] = "PREPAID"
+            s["payment_mode"] = "PREPAID_PENDING"
+            s["payment_link"] = f"https://pay.dellivery.example/{awb}"
         elif action == "rto":
             s["status"] = "RTO_CONFIRMED"
         elif action == "opt-out":
@@ -259,8 +258,10 @@ class FakeTMS:
             return 404, {"error": {"code": "NOT_FOUND", "message": "unknown action"}}
         entry = {"awb": awb, "action": action, "body": body, "at": now.isoformat()}
         t.applied.append(entry)
-        s["timeline"].append({"event": action, **body, "at": now.isoformat()})
-        return 200, {"ok": True, "awb": awb, "action": action, "shipment_status": s["status"]}
+        events = {"reattempt": "REATTEMPT_SCHEDULED", "address": "ADDRESS_UPDATED", "payment-mode": "PAYMENT_LINK_SENT",
+                  "rto": "RTO_CONFIRMED", "opt-out": "CUSTOMER_OPTED_OUT"}
+        s["timeline"].append({"event": events[action], "detail": json.dumps(body), "at": now.isoformat()})
+        return 200, {k: v for k, v in s.items() if k != "timeline"}
 
 
 if __name__ == "__main__":

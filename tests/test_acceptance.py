@@ -73,7 +73,7 @@ async def test_tms_down_never_says_booked_early(new_chat, fake, svc):
 async def test_second_reattempt_rejected_by_tms_goes_to_desk(new_chat, fake):
     chat = await new_chat()
     fake.applied
-    fake.tenants[chat.tenant.key].shipments[chat.awb]["reattempt"] = {"date": "2026-12-28", "slot": "morning"}
+    fake.tenants[chat.tenant.key].shipments[chat.awb]["next_attempt"] = {"date": "2026-12-28", "slot": "morning"}
     await chat.say("Monday evening")
     out = await chat.say("yes")
     assert said(out, "write_failed")
