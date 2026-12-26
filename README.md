@@ -4,6 +4,7 @@ A chat agent that rescues failed cash-on-delivery orders for Dellivery. When a c
 
 - **Live app:** https://askfirst-04bz.onrender.com (desk console at `/console`, health at `/healthz`)
 - **Discovery note:** [docs/discovery.md](docs/discovery.md)
+- **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
 ## The five rules
 
@@ -81,6 +82,8 @@ The model reader is off by default and nothing needs it: the 400 test chats belo
 
 ## How it works
 
+The full walkthrough is in [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ```
 TMS feed / webhook / test hook
         |
@@ -138,11 +141,29 @@ python -m eval.live_check
 
 Creates a fresh sandbox tenant (the key is never printed), prints the response shapes AskFirst depends on (keys and types only, no customer data), runs one chat per failure reason through the real agent, and replays one write with the same Idempotency-Key. Against the real sandbox on 26 Dec it passed 7/7; it also passes 7/7 against the fake TMS (set `TMS_BASE_URL`).
 
+## Hosting on the free tier
+
+The live app costs nothing to run. It is on Render's free plan, and the model reader is off, so there is no API bill either.
+
+| Piece | Free plan | How AskFirst fits it |
+|---|---|---|
+| Web service | Render free instance: 512 MB RAM, 750 hours a month, sleeps after 15 minutes without traffic | The app pings its own `/healthz` every 10 minutes, so it doesn't sleep. One service running all month stays inside 750 hours. |
+| Database | Render free Postgres: 1 GB, deleted 30 days after it is created | A chat takes a few kilobytes. The live database was created on 26 Dec 2026, so it lasts until about 25 Jan 2027. |
+| Disk | None | This is why the host uses Postgres: a SQLite file would be wiped on every deploy. |
+| Model reader | Off (`LLM_ENABLED=false`) | Rules read every message, so no paid API is needed. |
+
+Worth knowing:
+
+- A push to `main` redeploys the app. The build takes a few minutes, and `/healthz` shows which commit is live.
+- If the app ever does fall asleep, for example after a failed deploy, the first request can take about a minute while it starts.
+- When the database expires, create a new free Postgres (on Render, or elsewhere, such as Neon), set `DATABASE_URL` and redeploy. The tables are created on start-up.
+- The cost per fixed shipment above (about ₹0.80) is what real WhatsApp messages would cost. The free demo uses the web chat page, so it sends none.
+
 ## Deploy
 
 Run exactly one instance with one worker: the per-chat locks, the rate limiter and the background worker live in memory.
 
-- **Render (free):** [render.yaml](render.yaml) creates a free web service from the Dockerfile and a free Postgres. In the dashboard choose New, Blueprint, pick this repo and set `CONSOLE_PASSWORD`. Render passes the service's own address in `RENDER_EXTERNAL_URL`; the app uses it for the TMS webhook and pings its own `/healthz` every 10 minutes, so the free service does not go to sleep (one service running all month fits in Render's 750 free hours). Render's free Postgres expires 30 days after it is created.
+- **Render:** [render.yaml](render.yaml) creates the free web service from the Dockerfile and the free Postgres. In the dashboard choose New, Blueprint, pick this repo and set `CONSOLE_PASSWORD`. `SECRET_KEY` is generated for you.
 - **Anywhere else:** build the [Dockerfile](Dockerfile), or use the [Procfile](Procfile), with `DATABASE_URL`, `SECRET_KEY` and `CONSOLE_PASSWORD` set.
 
 The pilot pack and any keys stay out of the repo ([.gitignore](.gitignore)).
