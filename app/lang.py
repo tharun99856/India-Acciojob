@@ -57,6 +57,17 @@ _BARE = {
 }
 
 
+PIN_PREFIX_CITY = {
+    "110": "Delhi", "400": "Mumbai", "401": "Mumbai", "411": "Pune", "412": "Pune", "226": "Lucknow",
+    "800": "Patna", "801": "Patna", "600": "Chennai", "641": "Coimbatore", "560": "Bengaluru",
+    "562": "Bengaluru", "500": "Hyderabad", "501": "Hyderabad", "302": "Jaipur", "303": "Jaipur",
+}
+
+
+def city_for_pincode(pincode: str | None) -> str | None:
+    return PIN_PREFIX_CITY.get(str(pincode or "")[:3])
+
+
 def default_language(preferred: str | None, city: str | None) -> str:
     p = (preferred or "").strip().lower()
     if p in ("hi", "hindi"):

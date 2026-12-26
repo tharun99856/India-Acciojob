@@ -379,3 +379,17 @@ async def test_quiet_hours_queue_openers_but_not_test_hooks(svc, fake):
     ndr2 = tenant.add_ndr("CUSTOMER_NOT_REACHABLE", "en", "Ravi Kumar")
     _, texts = await svc.start_for_awb(ndr2["awb"], tenant.key, from_eval=True, wait_s=5)
     assert texts
+
+
+async def test_new_pincode_in_another_city_sends_that_city(new_chat):
+    chat = await new_chat("ADDRESS_ISSUE", remark="Pincode mismatch", city_idx=0)
+    out = await chat.say("Flat 7, MG Road, near City Mall, 411021")
+    assert "Pune 411021" in out[0] and "Mumbai" not in out[0]
+    await chat.say("yes")
+    assert chat.writes("address")[0]["body"]["city"] == "Pune"
+
+
+async def test_unknown_far_pincode_does_not_claim_old_city(new_chat):
+    chat = await new_chat("ADDRESS_ISSUE", remark="Pincode mismatch", city_idx=0)
+    out = await chat.say("Flat 7, MG Road, near City Mall, 682001")
+    assert "Mumbai" not in out[0] and "682001" in out[0] and "  " not in out[0]

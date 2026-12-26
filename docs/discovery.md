@@ -54,7 +54,7 @@ A chat agent that asks the customer, confirms the exact change, and writes it to
 | 300 sample chats from the pack, against a fake TMS that loses 30% of responses and fails 10% of calls | 300/300 outcomes, 300/300 reply language, 0 double bookings |
 | 73 harder messages of my own (typos, Tamil in Latin letters, two requests in one line) | 66/73 on the first run; fixed, now 73/73 |
 | 27 more held-out messages, scored once before any fix | 26/27 (96%); the miss was a spelling of "tomorrow" in Tamil |
-| 148 automated tests: every acceptance case in the PRD, the lost-response case, restart with the same key, TMS down, STOP blocking the phone | all pass |
+| 150 automated tests: every acceptance case in the PRD, the lost-response case, restart with the same key, TMS down, STOP blocking the phone | all pass |
 | Live sandbox, one chat per reason through the real agent, plus a replay with the same key | 7/7 |
 
 Cost per fixed shipment is about ₹0.80 (WhatsApp utility and service prices, model and hosting, 18% GST), against ₹150 to ₹200 for a return.

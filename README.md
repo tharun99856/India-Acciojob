@@ -114,7 +114,7 @@ The console ([app/console.py](app/console.py)) has a "needs you" list (second at
 python -m pytest -q
 ```
 
-148 tests: every acceptance case in the PRD, lost responses, restart with the same key, TMS down, second re-attempt rejected, STOP blocking the phone for chats we start, read-back against the real sandbox's response shapes, plus unit tests for dates, STOP, language, addresses, the TMS client, rate limiting and the HTTP hooks.
+150 tests: every acceptance case in the PRD, lost responses, restart with the same key, TMS down, second re-attempt rejected, STOP blocking the phone for chats we start, read-back against the real sandbox's response shapes, plus unit tests for dates, STOP, language, addresses, the TMS client, rate limiting and the HTTP hooks.
 
 ```powershell
 python -m eval.run_samples ..\_pack\sample_conversations.jsonl

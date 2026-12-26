@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import logging
 from datetime import date, timedelta
 
@@ -8,7 +9,7 @@ from . import dates, nlu
 from . import templates as tpl
 from .config import in_quiet_hours, now_ist, now_ts
 from .db import Database, dumps
-from .lang import CITY_DEFAULT, default_language, mirror
+from .lang import CITY_DEFAULT, city_for_pincode, default_language, mirror
 from .llm import ModelReader
 from .outbox import Outbox, WriteResult
 from .repo import (add_message, add_opt_out, get_conv, get_conv_by_ndr, get_tenant, is_opted_out,
@@ -388,8 +389,9 @@ class Engine:
             save_conv(self.db, conv, asking="pincode")
             return self._say(conv, [tpl.render("ask_pincode", lang)])
         moved = bool(c.get("addr_pincode")) and c.get("addr_pincode") != conv.get("pincode")
-        city = (c.get("addr_city") or (c.get("addr_pincode_city") if moved else None) or conv.get("city")
-                or c.get("addr_pincode_city") or "")
+        same_area = str(pincode)[:3] == str(conv.get("pincode") or "")[:3]
+        city = (c.get("addr_city") or (None if moved else conv.get("city")) or c.get("addr_pincode_city")
+                or city_for_pincode(pincode) or (conv.get("city") if same_area else None) or "")
         body = {"line1": line1, "landmark": landmark, "city": city, "pincode": pincode}
         return self._propose(conv, "address", body, lang)
 
@@ -446,7 +448,7 @@ class Engine:
             d = date.fromisoformat(body["date"])
             return tpl.render("confirm_reattempt", lang, day=tpl.fmt_date(d, lang), slot=tpl.fmt_slot(body["slot"], lang, short=True))
         if action == "address":
-            return tpl.render("confirm_address", lang, **body)
+            return re.sub(r"\s{2,}", " ", tpl.render("confirm_address", lang, **body)).replace(", ,", ",")
         if action == "payment-mode":
             return tpl.render("confirm_prepaid", lang)
         return tpl.render("confirm_rto", lang)
